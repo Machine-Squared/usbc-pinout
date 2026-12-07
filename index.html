@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>USB-C Pinout Visualizer</title>
+<style>
+  :root{
+    --bg:#16181d; --panel:#1e2128; --panel2:#252932; --ink:#e8eaf0; --mut:#8b93a5;
+    --line:#343a46; --accent:#61afef;
+    --g-gnd:#6b7280; --g-vbus:#e05252; --g-cc:#3fae5a; --g-sbu:#9a6bd0;
+    --g-usb2:#7ec46f; --g-ss1:#4d9fd6; --g-ss2:#38b6c4; --g-vconn:#d68a3c;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif;padding:24px 20px 60px}
+  h1{font-size:20px;margin:0 0 2px}
+  .sub{color:var(--mut);font-size:13px;margin-bottom:18px}
+  h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:0 0 8px}
+
+  /* standard chips */
+  #chips{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start;margin-bottom:22px}
+  .chipcat{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .chipcat .cat{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em;margin-right:2px}
+  .chip{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;
+        padding:5px 12px;font:inherit;font-size:13px;cursor:pointer;transition:.12s}
+  .chip:hover{border-color:var(--accent)}
+  .chip.on{background:var(--accent);border-color:var(--accent);color:#0d1117;font-weight:600}
+  .clear{visibility:hidden;color:var(--mut);background:none;border:1px dashed var(--line);border-radius:999px;padding:5px 12px;font:inherit;font-size:12px;cursor:pointer}
+  .clear.show{visibility:visible}
+
+  /* diagrams */
+  .diag{margin-bottom:10px}
+  .diag .dlabel{font-size:12px;color:var(--mut);margin:0 0 6px 4px}
+  .shell{display:inline-block;background:#20242c;border:1px solid var(--line);border-radius:16px;padding:10px 12px}
+  .row{display:grid;grid-template-columns:repeat(12,minmax(52px,1fr));gap:4px;margin:2px 0}
+  .pin{all:unset;display:flex;flex-direction:column;align-items:center;gap:1px;cursor:pointer;
+       border-radius:6px;padding:4px 2px 5px;text-align:center;transition:opacity .12s, filter .12s, background .12s}
+  .pin:hover{filter:brightness(1.25)}
+  .pin .pid{font-size:10px;opacity:.75}
+  .pin .pname{font-size:12px;font-weight:600;white-space:nowrap}
+  .pin .pn{font-size:9px;opacity:.65}
+  .pin:focus-visible{outline:2px solid var(--accent)}
+  .pin.dim{opacity:.16;filter:grayscale(.8)}
+  .pin.hl{outline:2px solid #fff2}
+  .pin.part{outline:2px dashed var(--accent);outline-offset:1px}
+  .g-gnd  {background:#3a3f4a;color:#dfe3ea}
+  .g-vbus {background:var(--g-vbus);color:#fff}
+  .g-cc   {background:var(--g-cc);color:#06210d}
+  .g-sbu  {background:var(--g-sbu);color:#fff}
+  .g-usb2 {background:var(--g-usb2);color:#12300e}
+  .g-ss1  {background:var(--g-ss1);color:#04202f}
+  .g-ss2  {background:var(--g-ss2);color:#03262a}
+  .g-vconn{background:var(--g-vconn);color:#2a1602}
+
+  /* legend */
+  #legend{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 24px}
+  .lg{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mut);cursor:pointer;
+      border:1px solid transparent;border-radius:6px;padding:2px 8px}
+  .lg:hover{border-color:var(--line)}
+  .lg i{width:12px;height:12px;border-radius:3px;display:inline-block}
+
+  /* panel */
+  #panel{max-width:980px}
+  .stdblurb{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);
+            border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:13.5px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;cursor:pointer;transition:.12s}
+  .card:hover{border-color:var(--accent)}
+  .card h3{margin:0 0 4px;font-size:14px;display:flex;align-items:center;gap:7px}
+  .card h3 i{width:10px;height:10px;border-radius:3px}
+  .card .pins{font-size:12px;color:var(--accent);font-family:ui-monospace,monospace;margin-bottom:4px}
+  .card p{margin:0;font-size:12.5px;color:var(--mut)}
+  .pininfo .uses{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .uses .chip{font-size:12px;padding:3px 10px}
+  .pairline{margin-top:6px;font-size:13px}
+  .pairline b{font-family:ui-monospace,monospace;color:var(--accent);cursor:pointer}
+  .empty{color:var(--mut);font-size:13px}
+</style>
+</head>
+<body>
+<h1>USB-C Pinout Visualizer</h1>
+<div class="sub">Click a standard to see which pins it actually uses · click any pin (either side) to see where it's used and its pair · hover a group card to spotlight it</div>
+
+<div id="chips"></div>
+<div id="legend"></div>
+
+<div class="diag">
+  <div class="dlabel">Receptacle (device port / charger socket) — viewed front-on</div>
+  <div class="shell"><div class="row" id="r-top"></div><div class="row" id="r-bot"></div></div>
+</div>
+<div class="diag">
+  <div class="dlabel">Plug (cable connector) — mirrored, so B5 becomes VCONN and there is a single CC</div>
+  <div class="shell"><div class="row" id="p-top"></div><div class="row" id="p-bot"></div></div>
+</div>
+
+<div id="panel" style="margin-top:20px"></div>
+
+<script>
+const GROUPS = {
+  gnd:   {name:'GND',  color:'var(--g-gnd)',  blurb:'Return path. All four mates, always used.'},
+  vbus:  {name:'VBUS', color:'var(--g-vbus)', blurb:'Power rail, 5–48 V. Four pins share the load; contacts rated 5 A → 100 W at 20 V, 240 W at 48 V.'},
+  cc:    {name:'CC',   color:'var(--g-cc)',   blurb:'Configuration Channel. Attach detection, orientation, and all PD negotiation (BMC) — one wire is enough.'},
+  usb2:  {name:'D+/D−',color:'var(--g-usb2)', blurb:'USB 2.0 data pair. Backwards-compat carry; never used for power negotiation.'},
+  ss1:   {name:'TX1/RX1',color:'var(--g-ss1)',blurb:'SuperSpeed lane set 1. Carries 5 Gbps (Gen1) or one lane of Gen2×2 / USB4.'},
+  ss2:   {name:'TX2/RX2',color:'var(--g-ss2)',blurb:'SuperSpeed lane set 2. Only needed for ×2 links, USB4/TB4, and DP Alt Mode.'},
+  sbu:   {name:'SBU',  color:'var(--g-sbu)',  blurb:'Sideband Use. Orientation mux for SuperSpeed, DPAUX in DP alt, and E-Marker comms in PD 3.1 EPR. Never carries power.'},
+  vconn: {name:'VCONN',color:'var(--g-vconn)',blurb:'Powers the cable’s E-Marker chip on the plug. Needed to read an e-marked cable — mandatory for PD 3.1 EPR and USB4 cables.'},
+};
+
+// receptacle pinout (standard). Plug is mirrored; its B5 becomes VCONN.
+const PINS = {
+  A1:{g:'gnd',n:'GND'},   A2:{g:'ss1',n:'TX1+',net:'TX1'}, A3:{g:'ss1',n:'TX1−',net:'TX1'},
+  A4:{g:'vbus',n:'VBUS'}, A5:{g:'cc',n:'CC1',net:'CC'},    A6:{g:'usb2',n:'D+',net:'DP'},
+  A7:{g:'usb2',n:'D−',net:'DM'}, A8:{g:'sbu',n:'SBU1',net:'SBU'}, A9:{g:'vbus',n:'VBUS'},
+  A10:{g:'ss2',n:'RX2−',net:'RX2'}, A11:{g:'ss2',n:'RX2+',net:'RX2'}, A12:{g:'gnd',n:'GND'},
+  B12:{g:'gnd',n:'GND'},  B11:{g:'ss1',n:'RX1+',net:'RX1'}, B10:{g:'ss1',n:'RX1−',net:'RX1'},
+  B9:{g:'vbus',n:'VBUS'}, B8:{g:'sbu',n:'SBU2',net:'SBU'},  B7:{g:'usb2',n:'D−',net:'DM'},
+  B6:{g:'usb2',n:'D+',net:'DP'}, B5:{g:'cc',n:'CC2',net:'CC'}, B4:{g:'vbus',n:'VBUS'},
+  B3:{g:'ss2',n:'TX2+',net:'TX2'}, B2:{g:'ss2',n:'TX2−',net:'TX2'}, B1:{g:'gnd',n:'GND'},
+};
+const PLUG_OVERRIDE = { A5:{n:'CC'}, B5:{g:'vconn',n:'VCONN',net:'VCONN'} };
+
+const NETS = {
+  TX1:['A2','A3'], TX2:['B3','B2'], RX1:['B11','B10'], RX2:['A11','A10'],
+  CC:['A5','B5'], SBU:['A8','B8'], DP:['A6','B6'], DM:['A7','B7'], VCONN:['PB5'],
+};
+
+const STANDARDS = [
+  {id:'attach', cat:'Basics', name:'Type-C attach (5 V)', groups:['gnd','vbus','cc'],
+   blurb:'Plain attach: the source advertises 500 mA – 3 A via Rp pull-ups on CC. No data beyond enumeration, no PD.'},
+  {id:'usb2', cat:'Data', name:'USB 2.0 (480 Mbps)', groups:['gnd','vbus','cc','usb2'],
+   blurb:'All data on D+/D−. CC only does attach/orientation detection — SuperSpeed pairs stay dark.'},
+  {id:'usb3g1', cat:'Data', name:'USB 3.2 Gen1 (5 Gbps)', groups:['gnd','vbus','cc','usb2','ss1'],
+   blurb:'One SuperSpeed lane pair (set 1) at 5 Gbps, alongside the unchanged USB 2.0 pair.'},
+  {id:'usb3g2', cat:'Data', name:'USB 3.2 Gen2 ×2 (10 Gbps)', groups:['gnd','vbus','cc','usb2','ss1','ss2'],
+   blurb:'Both SuperSpeed lane sets active — two lanes at 5 Gbps each, or one at 10 (×1) using set 1 only.'},
+  {id:'usb4', cat:'Data', name:'USB4 / TB4 (40 Gbps)', groups:['gnd','vbus','cc','usb2','ss1','ss2','sbu','vconn'],
+   blurb:'Both lane sets run 10–20 Gbps and carry tunnelled data (PCIe + DP). SBU carries the DP aux channel; VCONN powers the E-Marker that certifies passive cables ≤ 1 m.'},
+  {id:'dpalt', cat:'Video', name:'DisplayPort Alt Mode', groups:['gnd','vbus','cc','ss1','ss2','sbu'],
+   blurb:'The four SuperSpeed pairs become 2 or 4 DP lanes; SBU1/2 carry DPAUX/HPD. USB data is dropped or time-shared.'},
+  {id:'acc', cat:'Basics', name:'Accessory / analog audio', groups:['gnd','vbus','cc'],
+   blurb:'Headphone-style accessories: no data pins at all. Rp/Rd detection on CC enters accessory mode; audio is analog or via a DAC powered by 5 V on VBUS.'},
+  {id:'pd30', cat:'Power', name:'USB PD 2.0 / 3.0 (≤ 100 W)', groups:['gnd','vbus','cc'],
+   blurb:'PD negotiation is BMC on a single CC wire; up to 20 V × 5 A on VBUS/GND. Data pins play no part — a three-wire cable can do 100 W.'},
+  {id:'pd31', cat:'Power', name:'USB PD 3.1 EPR (≤ 240 W)', groups:['gnd','vbus','cc','sbu','vconn'],
+   blurb:'Same CC negotiation, now up to 48 V × 5 A. EPR is gated on an E-Marker in the cable: the source reads it over VCONN + SBU before it dares apply > 20 V.'},
+];
+
+const $ = s => document.querySelector(s);
+const state = { std:null, pin:null, hover:null };
+
+function pinData(key){
+  const id = key.startsWith('P') ? key.slice(1) : key;
+  const d = {...PINS[id]};
+  if (key.startsWith('P') && PLUG_OVERRIDE[id]) Object.assign(d, PLUG_OVERRIDE[id]);
+  return d;
+}
+function baseId(key){ return key.startsWith('P') ? key.slice(1) : key; }
+
+// ---------- render diagrams ----------
+const R_TOP = Object.keys(PINS).filter(k=>k[0]==='A');                       // A1..A12
+const R_BOT = Object.keys(PINS).filter(k=>k[0]==='B');                        // B12..B1 (insertion order)
+const P_TOP = [...R_TOP].reverse();                                          // A12..A1
+const P_BOT = [...R_BOT].reverse();                                          // B1..B12
+
+function renderRow(el, order, prefix){
+  el.innerHTML = '';
+  for (const id of order){
+    const key = prefix + id;
+    const d = pinData(key);
+    const b = document.createElement('button');
+    b.className = `pin g-${d.g}`;
+    b.dataset.key = key;
+    b.innerHTML = `<span class="pid">${id}</span><span class="pname">${d.n}</span><span class="pn">${GROUPS[d.g].name}</span>`;
+    b.title = `${id} · ${d.n} (${GROUPS[d.g].name})`;
+    b.addEventListener('click', ()=>clickPin(key));
+    el.appendChild(b);
+  }
+}
+renderRow($('#r-top'), R_TOP, '');   renderRow($('#r-bot'), R_BOT, '');
+renderRow($('#p-top'), P_TOP, 'P');  renderRow($('#p-bot'), P_BOT, 'P');
+
+// ---------- chips ----------
+function renderChips(){
+  const cats = ['Basics','Power','Data','Video'];
+  const wrap = $('#chips'); wrap.innerHTML='';
+  for (const cat of cats){
+    const div = document.createElement('div');
+    div.className='chipcat';
+    div.innerHTML = `<span class="cat">${cat}</span>`;
+    for (const s of STANDARDS.filter(s=>s.cat===cat)){
+      const c = document.createElement('button');
+      c.className='chip'+(state.std===s.id?' on':'');
+      c.textContent = s.name;
+      c.onclick = ()=>{ state.pin=null; state.std = state.std===s.id ? null : s.id; render(); };
+      div.appendChild(c);
+    }
+    wrap.appendChild(div);
+  }
+  const cl = document.createElement('button');
+  cl.className='clear'+(state.std||state.pin?' show':'');
+  cl.textContent='✕ clear';
+  cl.onclick=()=>{ state.std=null; state.pin=null; render(); };
+  wrap.appendChild(cl);
+}
+
+// ---------- legend ----------
+function renderLegend(){
+  const el=$('#legend'); el.innerHTML='';
+  for (const [gid,g] of Object.entries(GROUPS)){
+    const d=document.createElement('div');
+    d.className='lg';
+    d.innerHTML=`<i style="background:${g.color}"></i>${g.name}`;
+    d.onmouseenter=()=>{ state.hover=gid; apply(); };
+    d.onmouseleave=()=>{ state.hover=null; apply(); };
+    el.appendChild(d);
+  }
+}
+
+// ---------- highlight ----------
+function activeGroups(){
+  if (state.hover) return new Set([state.hover]);
+  if (state.pin)  return new Set([pinData(state.pin).g]);
+  if (state.std)  return new Set(STANDARDS.find(s=>s.id===state.std).groups);
+  return null;
+}
+function partnersOf(key){
+  if (!state.pin) return new Set();
+  const d = pinData(state.pin);
+  if (!d.net) return new Set();
+  const set = new Set();
+  for (const pid of NETS[d.net]){ set.add(pid); set.add('P'+pid); }
+  // plug's B5 is VCONN, not CC; receptacle's B5 is CC, not VCONN
+  if (d.net==='CC') set.delete('PB5'); if (d.net==='VCONN') set.add('B5');
+  set.add(state.pin);
+  return set;
+}
+function apply(){
+  const active = activeGroups();
+  const part = partnersOf(state.pin);
+  document.querySelectorAll('.pin').forEach(p=>{
+    const d = pinData(p.dataset.key);
+    p.classList.toggle('dim', active && !active.has(d.g));
+    p.classList.toggle('hl',  active && active.has(d.g));
+    p.classList.toggle('part', part.has(p.dataset.key) && p.dataset.key!==state.pin);
+  });
+}
+
+// ---------- interactions ----------
+function clickPin(key){
+  state.std = null;
+  state.pin = state.pin===key || state.pin==='P'+baseId(key) || 'P'+baseId(key)===state.pin ? null : key;
+  if (state.pin!==key && baseId(state.pin)===baseId(key)) state.pin=null;
+  render();
+}
+
+// ---------- panel ----------
+function groupCard(gid){
+  const g = GROUPS[gid];
+  const ids = Object.entries(PINS).filter(([,p])=>p.g===gid).map(([k])=>k);
+  const c = document.createElement('div');
+  c.className='card';
+  c.innerHTML = `<h3><i style="background:${g.color}"></i>${g.name}</h3>
+    <div class="pins">${ids.join(' · ')}</div><p>${g.blurb}</p>`;
+  c.onmouseenter=()=>{ state.hover=gid; apply(); };
+  c.onmouseleave=()=>{ state.hover=null; apply(); };
+  return c;
+}
+function renderPanel(){
+  const el=$('#panel'); el.innerHTML='';
+  if (state.std){
+    const s = STANDARDS.find(s=>s.id===state.std);
+    const b=document.createElement('div');
+    b.className='stdblurb';
+    b.innerHTML = `<b>${s.name}</b> — ${s.blurb}`;
+    el.appendChild(b);
+    const g=document.createElement('div'); g.className='cards';
+    for (const gid of s.groups) g.appendChild(groupCard(gid));
+    el.appendChild(g);
+  } else if (state.pin){
+    const key = state.pin, d = pinData(key), g = GROUPS[d.g];
+    const b=document.createElement('div');
+    b.className='stdblurb pininfo';
+    const pair = d.net ? NETS[d.net].filter(p=>p!==baseId(key)) : [];
+    const uses = STANDARDS.filter(s=>s.groups.includes(d.g));
+    b.innerHTML = `<h3 style="margin:0 0 4px;font-size:15px;display:flex;gap:8px;align-items:center">
+        <span style="width:11px;height:11px;border-radius:3px;background:${g.color};display:inline-block"></span>
+        ${baseId(key)} — ${d.n}</h3><p style="margin:0;color:var(--mut);font-size:13px">${g.blurb}</p>
+        ${pair.length?`<div class="pairline">Pair / counterpart: ${pair.map(p=>`<b data-jump="${p}">${p}</b>`).join(', ')}</div>`:''}
+        <div class="uses">${uses.map(u=>`<button class="chip" data-use="${u.id}">${u.name}</button>`).join('')}</div>`;
+    el.appendChild(b);
+    b.querySelectorAll('[data-jump]').forEach(e=>e.onclick=()=>{ state.pin=e.dataset.jump; render(); });
+    b.querySelectorAll('[data-use]').forEach(e=>e.onclick=()=>{ state.pin=null; state.std=e.dataset.use; render(); });
+  } else {
+    el.innerHTML = `<div class="empty">Select a standard, or click a pin to see what it does and which standards need it.</div>`;
+  }
+}
+
+function render(){ renderChips(); apply(); renderPanel(); }
+renderLegend();
+render();
+</script>
+</body>
+</html>
